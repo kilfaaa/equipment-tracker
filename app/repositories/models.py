@@ -42,6 +42,7 @@ class Equipment(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100))
     inventory_number: Mapped[str] = mapped_column(String(50))
+    serial_number: Mapped[str | None] = mapped_column(String(64))
 
 
 class Loan(Base):
@@ -56,6 +57,7 @@ class Loan(Base):
             unique=True,
             postgresql_where=text("returned_at IS NULL"),
         ),
+        Index("ix_loans_employee_id_id", "employee_id", "id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
