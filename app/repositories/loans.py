@@ -8,6 +8,7 @@ from psycopg.errors import UniqueViolation
 
 from app.exceptions import ConflictError
 
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func, update, insert
 from app.repositories.models import Loan
@@ -229,6 +230,133 @@ class SqlAlchemyLoanRepository:
 
         return self._to_row(loan)
 
+
+    @staticmethod
+    def _to_row(loan: Loan) -> LoanRow:
+        return {
+            "id": loan.id,
+            "employee_id": loan.employee_id,
+            "equipment_id": loan.equipment_id,
+            "issued_at": loan.issued_at,
+            "returned_at": loan.returned_at,
+        }
+
+
+class AsyncLoanRepositoryProtocol(Protocol):
+    async def create(self, employee_id: int, equipment_id: int) -> LoanRow: ...
+
+    async def get_by_id(self, loan_id: int) -> LoanRow | None: ...
+
+    async def get_for_update(self, loan_id: int) -> LoanRow | None: ...
+
+    async def list_all(
+        self, active: bool | None = None, employee_id: int | None = None
+    ) -> list[LoanRow]: ...
+
+    async def get_active_by_equipment(self, equipment_id: int) -> LoanRow | None: ...
+
+    async def count_active_by_employee(self, employee_id: int) -> int: ...
+
+    async def mark_returned(self, loan_id: int) -> LoanRow: ...
+
+
+class AsyncSqlAlchemyLoanRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def get_by_id(self, loan_id: int) -> LoanRow | None:
+        loan = await self.session.get(Loan, loan_id)
+        if loan is None:
+            return None
+        return self._to_row(loan)
+
+    async def get_active_by_equipment(self, equipment_id: int) -> LoanRow | None:
+        stmt = select(Loan).where(
+            Loan.equipment_id == equipment_id,
+            Loan.returned_at.is_(None),
+        )
+        result = await self.session.scalars(stmt)
+        loan = result.one_or_none()
+        if loan is None:
+            return None
+        return self._to_row(loan)
+
+    async def count_active_by_employee(self, employee_id: int) -> int:
+        stmt = (
+            select(func.count())
+            .select_from(Loan)
+            .where(
+                Loan.employee_id == employee_id,
+                Loan.returned_at.is_(None),
+            )
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one()
+
+    async def get_for_update(self, loan_id: int) -> LoanRow | None:
+        stmt = select(Loan).where(Loan.id == loan_id).with_for_update()
+        result = await self.session.scalars(stmt)
+        loan = result.one_or_none()
+        if loan is None:
+            return None
+        return self._to_row(loan)
+
+    async def mark_returned(self, loan_id: int) -> LoanRow:
+        stmt = (
+            update(Loan)
+            .where(Loan.id == loan_id)
+            .values(returned_at=func.now())
+            .returning(Loan)
+        )
+        result = await self.session.scalars(stmt)
+        loan = result.one_or_none()
+        if loan is None:
+            raise RuntimeError("UPDATE ... RETURNING не вернул строку")
+        return self._to_row(loan)
+
+    async def list_all(
+        self, active: bool | None = None, employee_id: int | None = None
+    ) -> list[LoanRow]:
+        stmt = select(Loan).order_by(Loan.id)
+
+        if active is True:
+            stmt = stmt.where(Loan.returned_at.is_(None))
+        elif active is False:
+            stmt = stmt.where(Loan.returned_at.is_not(None))
+
+        if employee_id is not None:
+            stmt = stmt.where(Loan.employee_id == employee_id)
+
+        result = await self.session.scalars(stmt)
+        return [self._to_row(loan) for loan in result.all()]
+
+    async def create(self, employee_id: int, equipment_id: int) -> LoanRow:
+        stmt = (
+            insert(Loan)
+            .values(
+                employee_id=employee_id,
+                equipment_id=equipment_id,
+                issued_at=func.now(),
+            )
+            .returning(Loan)
+        )
+
+        try:
+            result = await self.session.scalars(stmt)
+            loan = result.one_or_none()
+        except IntegrityError as exc:
+            original = exc.orig
+            if (
+                isinstance(original, UniqueViolation)
+                and original.diag.constraint_name == "uq_loans_active_equipment"
+            ):
+                raise ConflictError("Оборудование уже выдано") from exc
+            raise
+
+        if loan is None:
+            raise RuntimeError("INSERT ... RETURNING не вернул строку")
+
+        return self._to_row(loan)
 
     @staticmethod
     def _to_row(loan: Loan) -> LoanRow:

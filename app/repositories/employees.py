@@ -175,6 +175,8 @@ class AsyncEmployeeReader(Protocol):
 
     async def create(self, name: str, email: str) -> EmployeeRow: ...
 
+    async def get_for_update(self, employee_id: int) -> EmployeeRow | None: ...
+
 
 class AsyncSqlAlchemyEmployeeRepository:
     def __init__(self, session: AsyncSession) -> None:
@@ -224,4 +226,12 @@ class AsyncSqlAlchemyEmployeeRepository:
                 raise ConflictError("Сотрудник с таким Email уже существует") from exc
             raise
 
+        return self._to_row(employee)
+
+    async def get_for_update(self, employee_id: int) -> EmployeeRow | None:
+        stmt = select(Employee).where(Employee.id == employee_id).with_for_update()
+        result = await self.session.scalars(stmt)
+        employee = result.one_or_none()
+        if employee is None:
+            return None
         return self._to_row(employee)

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, status
 
-from app.dependencies import LoanServiceDep
+from app.dependencies import AsyncLoanServiceDep
 from app.repositories.loans import LoanRow
 from app.schemas.loans import LoanCreate, LoanRead
 
@@ -16,17 +16,20 @@ router = APIRouter(prefix="/loans", tags=["loans"])
         409: {"description": "Сотрудник неактивен, предмет выдан или лимит исчерпан"},
     },
 )
-def issue_loan(data: LoanCreate, service: LoanServiceDep) -> LoanRow:
-    return service.issue_loan(data.employee_id, data.equipment_id)
+async def issue_loan(
+    data: LoanCreate,
+    service: AsyncLoanServiceDep,
+) -> LoanRow:
+    return await service.issue_loan(data.employee_id, data.equipment_id)
 
 
 @router.get("", response_model=list[LoanRead])
-def list_loans(
-    service: LoanServiceDep,
+async def list_loans(
+    service: AsyncLoanServiceDep,
     active: bool | None = None,
     employee_id: int | None = None,
 ) -> list[LoanRow]:
-    return service.list_loans(active=active, employee_id=employee_id)
+    return await service.list_loans(active=active, employee_id=employee_id)
 
 
 @router.get(
@@ -34,8 +37,11 @@ def list_loans(
     response_model=LoanRead,
     responses={404: {"description": "Выдача не найдена"}},
 )
-def get_loan(loan_id: int, service: LoanServiceDep) -> LoanRow:
-    return service.get_loan(loan_id)
+async def get_loan(
+    loan_id: int,
+    service: AsyncLoanServiceDep,
+) -> LoanRow:
+    return await service.get_loan(loan_id)
 
 
 @router.post(
@@ -46,5 +52,8 @@ def get_loan(loan_id: int, service: LoanServiceDep) -> LoanRow:
         409: {"description": "Выдача уже возвращена"},
     },
 )
-def return_loan(loan_id: int, service: LoanServiceDep) -> LoanRow:
-    return service.return_loan(loan_id)
+async def return_loan(
+    loan_id: int,
+    service: AsyncLoanServiceDep,
+) -> LoanRow:
+    return await service.return_loan(loan_id)

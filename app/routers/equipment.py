@@ -1,6 +1,6 @@
 from fastapi import APIRouter, status
 
-from app.dependencies import EquipmentServiceDep
+from app.dependencies import AsyncEquipmentServiceDep
 from app.repositories.equipment import EquipmentRow
 from app.schemas.equipment import EquipmentCreate, EquipmentRead
 
@@ -13,15 +13,18 @@ router = APIRouter(prefix="/equipment", tags=["equipment"])
     status_code=status.HTTP_201_CREATED,
     responses={409: {"description": "Инвентарный номер уже существует"}},
 )
-def create_equipment(
-    data: EquipmentCreate, service: EquipmentServiceDep
+async def create_equipment(
+    data: EquipmentCreate,
+    service: AsyncEquipmentServiceDep,
 ) -> EquipmentRow:
-    return service.create_equipment(data.name, data.inventory_number)
+    return await service.create_equipment(data.name, data.inventory_number)
 
 
 @router.get("", response_model=list[EquipmentRead])
-def list_equipment(service: EquipmentServiceDep) -> list[EquipmentRow]:
-    return service.list_equipment()
+async def list_equipment(
+    service: AsyncEquipmentServiceDep,
+) -> list[EquipmentRow]:
+    return await service.list_equipment()
 
 
 @router.get(
@@ -29,5 +32,8 @@ def list_equipment(service: EquipmentServiceDep) -> list[EquipmentRow]:
     response_model=EquipmentRead,
     responses={404: {"description": "Оборудование не найдено"}},
 )
-def get_equipment(equipment_id: int, service: EquipmentServiceDep) -> EquipmentRow:
-    return service.get_equipment(equipment_id)
+async def get_equipment(
+    equipment_id: int,
+    service: AsyncEquipmentServiceDep,
+) -> EquipmentRow:
+    return await service.get_equipment(equipment_id)

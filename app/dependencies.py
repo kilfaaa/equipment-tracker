@@ -1,26 +1,26 @@
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from typing import Annotated
 
 from fastapi import Depends
-
-from app.repositories.employees import SqlAlchemyEmployeeRepository
-from app.repositories.equipment import SqlAlchemyEquipmentRepository
-from app.repositories.loans import SqlAlchemyLoanRepository
-from app.services.employees import EmployeeService
-from app.services.equipment import EquipmentService
-
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
-from app.database import get_session_factory
-
-from app.services.loans import LoanService
-
-from collections.abc import AsyncIterator, Iterator
-from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_async_session_factory, get_session_factory
-
-from app.repositories.employees import AsyncSqlAlchemyEmployeeRepository
-from app.services.employees import AsyncEmployeeReadService
+from app.repositories.employees import (
+    AsyncSqlAlchemyEmployeeRepository,
+    SqlAlchemyEmployeeRepository,
+)
+from app.repositories.equipment import (
+    AsyncSqlAlchemyEquipmentRepository,
+    SqlAlchemyEquipmentRepository,
+)
+from app.repositories.loans import (
+    AsyncSqlAlchemyLoanRepository,
+    SqlAlchemyLoanRepository,
+)
+from app.services.employees import AsyncEmployeeReadService, EmployeeService
+from app.services.equipment import AsyncEquipmentService, EquipmentService
+from app.services.loans import AsyncLoanService, LoanService
 
 
 def get_session() -> Iterator[Session]:
@@ -38,7 +38,29 @@ async def get_async_session() -> AsyncIterator[AsyncSession]:
         yield session
 
 
-AsyncSessionDep = Annotated[AsyncSession, Depends(get_async_session, scope="function")]
+AsyncSessionDep = Annotated[
+    AsyncSession, Depends(get_async_session, scope="function")
+]
+
+
+def get_async_loan_service(session: AsyncSessionDep) -> AsyncLoanService:
+    return AsyncLoanService(
+        AsyncSqlAlchemyLoanRepository(session),
+        AsyncSqlAlchemyEmployeeRepository(session),
+        AsyncSqlAlchemyEquipmentRepository(session),
+    )
+
+
+AsyncLoanServiceDep = Annotated[AsyncLoanService, Depends(get_async_loan_service)]
+
+
+def get_async_equipment_service(session: AsyncSessionDep) -> AsyncEquipmentService:
+    return AsyncEquipmentService(AsyncSqlAlchemyEquipmentRepository(session))
+
+
+AsyncEquipmentServiceDep = Annotated[
+    AsyncEquipmentService, Depends(get_async_equipment_service)
+]
 
 
 def get_async_employee_read_service(

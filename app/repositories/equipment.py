@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from app.exceptions import ConflictError
 from app.repositories.models import Equipment
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 
 class EquipmentRow(TypedDict):
     id: int
@@ -100,6 +102,73 @@ class SqlAlchemyEquipmentRepository:
 
         try:
             self.session.flush()
+        except IntegrityError as exc:
+            original = exc.orig
+            if (
+                isinstance(original, UniqueViolation)
+                and original.diag.constraint_name == "equipment_inventory_number_key"
+            ):
+                raise ConflictError(
+                    "Оборудование с таким инвентарным номером уже существует"
+                ) from exc
+            raise
+
+        return self._to_row(equipment)
+
+    @staticmethod
+    def _to_row(equipment: Equipment) -> EquipmentRow:
+        return {
+            "id": equipment.id,
+            "name": equipment.name,
+            "inventory_number": equipment.inventory_number,
+        }
+
+
+class AsyncEquipmentRepositoryProtocol(Protocol):
+    async def get_by_id(self, equipment_id: int) -> EquipmentRow | None: ...
+
+    async def get_by_inventory_number(
+        self, inventory_number: str
+    ) -> EquipmentRow | None: ...
+
+    async def list_all(self) -> list[EquipmentRow]: ...
+
+    async def create(self, name: str, inventory_number: str) -> EquipmentRow: ...
+
+
+class AsyncSqlAlchemyEquipmentRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def get_by_id(self, equipment_id: int) -> EquipmentRow | None:
+        equipment = await self.session.get(Equipment, equipment_id)
+        if equipment is None:
+            return None
+        return self._to_row(equipment)
+
+    async def get_by_inventory_number(
+        self, inventory_number: str
+    ) -> EquipmentRow | None:
+        stmt = select(Equipment).where(
+            Equipment.inventory_number == inventory_number
+        )
+        result = await self.session.scalars(stmt)
+        equipment = result.one_or_none()
+        if equipment is None:
+            return None
+        return self._to_row(equipment)
+
+    async def list_all(self) -> list[EquipmentRow]:
+        stmt = select(Equipment).order_by(Equipment.id)
+        result = await self.session.scalars(stmt)
+        return [self._to_row(equipment) for equipment in result.all()]
+
+    async def create(self, name: str, inventory_number: str) -> EquipmentRow:
+        equipment = Equipment(name=name, inventory_number=inventory_number)
+        self.session.add(equipment)
+
+        try:
+            await self.session.flush()
         except IntegrityError as exc:
             original = exc.orig
             if (
