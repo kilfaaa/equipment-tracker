@@ -10,6 +10,8 @@ from sqlalchemy.exc import IntegrityError
 from app.exceptions import ConflictError
 from app.repositories.models import Employee
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 
 class EmployeeRow(TypedDict):
     id: int
@@ -162,3 +164,64 @@ class SqlAlchemyEmployeeRepository:
             "email": employee.email,
             "is_active": employee.is_active,
         }
+
+
+class AsyncEmployeeReader(Protocol):
+    async def get_by_id(self, employee_id: int) -> EmployeeRow | None: ...
+
+    async def list_all(self) -> list[EmployeeRow]: ...
+
+    async def get_by_email(self, email: str) -> EmployeeRow | None: ...
+
+    async def create(self, name: str, email: str) -> EmployeeRow: ...
+
+
+class AsyncSqlAlchemyEmployeeRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def get_by_id(self, employee_id: int) -> EmployeeRow | None:
+        employee = await self.session.get(Employee, employee_id)
+        if employee is None:
+            return None
+
+        return self._to_row(employee)
+
+    @staticmethod
+    def _to_row(employee: Employee) -> EmployeeRow:
+        return {
+            "id": employee.id,
+            "name": employee.name,
+            "email": employee.email,
+            "is_active": employee.is_active,
+        }
+
+    async def list_all(self) -> list[EmployeeRow]:
+        stmt = select(Employee).order_by(Employee.id)
+        result = await self.session.scalars(stmt)
+        return [self._to_row(employee) for employee in result.all()]
+
+    async def get_by_email(self, email: str) -> EmployeeRow | None:
+        stmt = select(Employee).where(Employee.email == email)
+        result = await self.session.scalars(stmt)
+        employee = result.one_or_none()
+        if employee is None:
+            return None
+        return self._to_row(employee)
+
+    async def create(self, name: str, email: str) -> EmployeeRow:
+        employee = Employee(name=name, email=email)
+        self.session.add(employee)
+
+        try:
+            await self.session.flush()
+        except IntegrityError as exc:
+            original = exc.orig
+            if (
+                isinstance(original, UniqueViolation)
+                and original.diag.constraint_name == "employees_email_key"
+            ):
+                raise ConflictError("Сотрудник с таким Email уже существует") from exc
+            raise
+
+        return self._to_row(employee)

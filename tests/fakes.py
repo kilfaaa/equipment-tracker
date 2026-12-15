@@ -131,3 +131,20 @@ class FakeLoanRepository:
             raise RuntimeError("Выдача не найдена")
         loan["returned_at"] = datetime.now(timezone.utc)
         return loan
+
+
+class FakeAsyncEmployeeReader:
+    def __init__(self, repo: FakeEmployeeRepository) -> None:
+        self.repo = repo
+
+    async def get_by_id(self, employee_id: int) -> EmployeeRow | None:
+        return self.repo.get_by_id(employee_id)
+
+    async def list_all(self) -> list[EmployeeRow]:
+        return self.repo.list_all()
+
+    async def get_by_email(self, email: str) -> EmployeeRow | None:
+        return self.repo.get_by_email(email)
+
+    async def create(self, name: str, email: str) -> EmployeeRow:
+        return self.repo.create(name, email)

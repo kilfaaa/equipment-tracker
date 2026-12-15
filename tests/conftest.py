@@ -19,12 +19,19 @@ from tests.fakes import (
     FakeLoanRepository,
 )
 
+from app.dependencies import get_async_employee_read_service
+from app.services.employees import AsyncEmployeeReadService
+from tests.fakes import FakeAsyncEmployeeReader
+
 
 @pytest.fixture
 def api_client() -> Iterator[tuple[TestClient, FakeEmployeeRepository]]:
     repo = FakeEmployeeRepository()
     app.dependency_overrides[get_employee_service] = lambda: EmployeeService(
         repo, FakeLoanRepository()
+    )
+    app.dependency_overrides[get_async_employee_read_service] = (
+        lambda: AsyncEmployeeReadService(FakeAsyncEmployeeReader(repo))
     )
     client = TestClient(app)
     yield client, repo

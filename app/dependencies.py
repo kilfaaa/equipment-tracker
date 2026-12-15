@@ -15,6 +15,14 @@ from app.database import get_session_factory
 
 from app.services.loans import LoanService
 
+from collections.abc import AsyncIterator, Iterator
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.database import get_async_session_factory, get_session_factory
+
+from app.repositories.employees import AsyncSqlAlchemyEmployeeRepository
+from app.services.employees import AsyncEmployeeReadService
+
+
 def get_session() -> Iterator[Session]:
     session_factory = get_session_factory()
     with session_factory.begin() as session:
@@ -22,6 +30,26 @@ def get_session() -> Iterator[Session]:
 
 
 SessionDep = Annotated[Session, Depends(get_session, scope="function")]
+
+
+async def get_async_session() -> AsyncIterator[AsyncSession]:
+    session_factory = get_async_session_factory()
+    async with session_factory.begin() as session:
+        yield session
+
+
+AsyncSessionDep = Annotated[AsyncSession, Depends(get_async_session, scope="function")]
+
+
+def get_async_employee_read_service(
+    session: AsyncSessionDep,
+) -> AsyncEmployeeReadService:
+    return AsyncEmployeeReadService(AsyncSqlAlchemyEmployeeRepository(session))
+
+
+AsyncEmployeeReadServiceDep = Annotated[
+    AsyncEmployeeReadService, Depends(get_async_employee_read_service)
+]
 
 
 def get_employee_service(session: SessionDep) -> EmployeeService:
