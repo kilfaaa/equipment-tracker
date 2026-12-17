@@ -170,10 +170,11 @@ class AsyncSqlAlchemyEquipmentRepository:
         try:
             await self.session.flush()
         except IntegrityError as exc:
-            original = exc.orig
+            original = exc.driver_exception
             if (
-                isinstance(original, UniqueViolation)
-                and original.diag.constraint_name == "equipment_inventory_number_key"
+                getattr(original, "sqlstate", None) == "23505"
+                and getattr(original, "constraint_name", None)
+                == "equipment_inventory_number_key"
             ):
                 raise ConflictError(
                     "Оборудование с таким инвентарным номером уже существует"

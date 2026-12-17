@@ -345,10 +345,11 @@ class AsyncSqlAlchemyLoanRepository:
             result = await self.session.scalars(stmt)
             loan = result.one_or_none()
         except IntegrityError as exc:
-            original = exc.orig
+            original = exc.driver_exception
             if (
-                isinstance(original, UniqueViolation)
-                and original.diag.constraint_name == "uq_loans_active_equipment"
+                getattr(original, "sqlstate", None) == "23505"
+                and getattr(original, "constraint_name", None)
+                == "uq_loans_active_equipment"
             ):
                 raise ConflictError("Оборудование уже выдано") from exc
             raise

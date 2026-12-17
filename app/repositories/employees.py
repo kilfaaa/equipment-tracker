@@ -218,10 +218,10 @@ class AsyncSqlAlchemyEmployeeRepository:
         try:
             await self.session.flush()
         except IntegrityError as exc:
-            original = exc.orig
+            original = exc.driver_exception
             if (
-                isinstance(original, UniqueViolation)
-                and original.diag.constraint_name == "employees_email_key"
+                getattr(original, "sqlstate", None) == "23505"
+                and getattr(original, "constraint_name", None) == "employees_email_key"
             ):
                 raise ConflictError("Сотрудник с таким Email уже существует") from exc
             raise
